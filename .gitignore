@@ -1,0 +1,35 @@
+# 环境变量与密钥
+.env
+.env.local
+.env.*
+!.env.example
+*.local
+output/
+tmp/
+.tmp/
+backups/
+系统问题复盘.txt
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Node / 前端构建产物
+node_modules/
+dist/
+*.tsbuildinfo
+vite.config.js
+vite.config.d.ts
+vite.config.ts.timestamp-*.mjs
+
+# 数据目录（上传的 PDF 落盘）
+backend/data/
+
+# IDE / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
