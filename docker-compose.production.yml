@@ -1,0 +1,72 @@
+x-production-runtime: &production-runtime
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  postgres:
+    <<: *production-runtime
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a strong deployment secret}
+  backend:
+    <<: *production-runtime
+    ports: !reset []
+    environment:
+      PRODUCTION: 'true'
+      ALLOW_GUEST: 'false'
+      CORS_ORIGINS: ''
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+  worker:
+    <<: *production-runtime
+    environment:
+      PRODUCTION: 'true'
+      ALLOW_GUEST: 'false'
+      CORS_ORIGINS: ''
+    mem_limit: 768m
+    cpus: 1.5
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,time; assert time.time()-os.stat('/tmp/rag-worker-heartbeat').st_mtime < max(30, int(os.getenv('LEASE_DURATION_SECONDS', '120')))"]
+      interval: 15s
+      timeout: 3s
+      retries: 4
+      start_period: 15s
+  frontend:
+    <<: *production-runtime
+    environment:
+      TRUSTED_PROXY_CIDR: ${TRUSTED_PROXY_CIDR:-172.30.27.2/32}
+    networks: [default, https_edge]
+  caddy:
+    <<: *production-runtime
+    image: caddy:2-alpine
+    profiles: [https]
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./ops/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      https_edge:
+        ipv4_address: 172.30.27.2
+    depends_on:
+      - frontend
+
+networks:
+  https_edge:
+    ipam:
+      config:
+        - subnet: 172.30.27.0/28
+
+volumes:
+  caddy_data:
+  caddy_config:

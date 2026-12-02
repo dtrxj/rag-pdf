@@ -1,0 +1,96 @@
+# 多容器编排：postgres(pgvector) + 后端 API + 后台 worker + 前端(nginx)。
+# 一键启动：docker compose up
+
+# 显式指定项目名：目录名为中文时 Compose 无法从目录名推导项目名（会得到空串），
+# 故固定为 rag_pdf，避免 "project name must not be empty"。
+name: rag_pdf
+
+x-backend-env: &backend-env
+  # 容器内数据库主机名为服务名 postgres，覆盖 .env 中的 localhost 默认值。
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-rag_pdf}
+  LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com}
+  LLM_API_KEY: ${LLM_API_KEY:-}
+  LLM_MODEL: ${LLM_MODEL:-deepseek-chat}
+  EMBEDDING_MODE: ${EMBEDDING_MODE:-api}
+  EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+  EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-large-zh-v1.5}
+  EMBEDDING_DIM: ${EMBEDDING_DIM:-1024}
+  ENABLE_OCR: ${ENABLE_OCR:-false}
+  STORAGE_DIR: /app/data/uploads
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
+  PRODUCTION: ${PRODUCTION:-false}
+  ALLOW_GUEST: ${ALLOW_GUEST:-true}
+  DAILY_QUESTION_BUDGET: ${DAILY_QUESTION_BUDGET:-200}
+  DAILY_INDEX_BUDGET: ${DAILY_INDEX_BUDGET:-40}
+  DAILY_ACCOUNT_INDEX_BUDGET: ${DAILY_ACCOUNT_INDEX_BUDGET:-8}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-rag_pdf}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # 首次初始化时执行 DDL（幂等）；后端 init_db 亦会重复执行，两者互不冲突。
+      - ./backend/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-rag_pdf}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build: ./backend
+    environment:
+      <<: *backend-env
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      EMAIL_CODE_SECRET: ${EMAIL_CODE_SECRET:-}
+      REGISTRATION_INVITE_CODE: ${REGISTRATION_INVITE_CODE:-}
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - uploads:/app/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3).status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  worker:
+    build: ./backend
+    command: python -m app.workers.worker
+    environment:
+      <<: *backend-env
+      WORKER_ID: ${WORKER_ID:-worker-1}
+      WORKER_POLL_INTERVAL_SECONDS: ${WORKER_POLL_INTERVAL_SECONDS:-2.0}
+      LEASE_DURATION_SECONDS: ${LEASE_DURATION_SECONDS:-120}
+      MAX_RETRY_COUNT: ${MAX_RETRY_COUNT:-3}
+    volumes:
+      - uploads:/app/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
+  uploads:

@@ -1,0 +1,41 @@
+# =============================================================================
+# 后端依赖（版本严格对齐开发机实测环境，见 CLAUDE_PROMPT.md 第 2 节）
+# Python 3.12
+# =============================================================================
+
+# Web 框架
+fastapi==0.165.0
+starlette==1.10.0
+uvicorn[standard]==0.40.0
+python-multipart==0.0.34
+argon2-cffi==25.1.0
+
+# 数据校验与配置
+pydantic==2.12.5
+pydantic-settings==2.16.3
+email-validator==2.4.0
+Pillow==13.0.0
+
+# 数据库（SQLAlchemy 异步引擎 + psycopg3 驱动 + pgvector 适配器）
+SQLAlchemy==2.0.45
+psycopg[binary]==3.2.3
+pgvector==0.3.6
+
+# LLM / HTTP
+openai==2.14.0
+httpx==0.28.1
+httpx-sse==0.4.3
+
+# PDF 解析
+PyMuPDF==2.1
+
+# 检索
+rank-bm25==0.2.2
+numpy==2.4.0
+
+# ---------------------------------------------------------------------------
+# 可选依赖（本地 embedding 模式，默认不安装）：
+#   torch==2.9.1
+#   sentence-transformers
+# 可选 OCR 依赖见 requirements-ocr.txt
+# ---------------------------------------------------------------------------
