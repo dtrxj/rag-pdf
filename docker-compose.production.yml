@@ -41,7 +41,10 @@ services:
     <<: *production-runtime
     environment:
       TRUSTED_PROXY_CIDR: ${TRUSTED_PROXY_CIDR:-172.30.27.2/32}
-    networks: [default, https_edge]
+    networks:
+      default: {}
+      https_edge:
+        ipv4_address: 172.30.27.3
   caddy:
     <<: *production-runtime
     image: caddy:2-alpine
