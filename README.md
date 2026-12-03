@@ -118,7 +118,7 @@ npm run dev      # http://localhost:5173，/api 已代理到 localhost:8000
 4. **问答历史**：按时间倒序、搜索、单删/批量删、点击跳回阅读器并定位会话。删除同步清理该会话关联的服务端记录。更新前产生的未关联记录可在阅读器的问答面板里按文档清理。
 5. **个人中心**：修改昵称和简介、上传头像、邮箱验证与找回密码、修改密码、查看容量和清空当前账号的数据。
 
-在阅读器选择「转换导出」可按页码范围下载 PNG、JPG 或 TXT。图片单次最多 20 页，多页会打包为 ZIP。TXT 仅提取原 PDF 的文本层。「编辑 PDF」支持旋转、重排、移除、提取页面和添加单行文字标记，下载结果保存为 PDF 副本。
+在阅读器选择「转换导出」可按页码范围下载 PNG、JPG、TXT 或 Word（.docx）。图片单次最多 20 页，多页会打包为 ZIP。TXT 和 Word 提取原 PDF 的文本层，纯扫描页可导出为图片。「编辑 PDF」支持旋转、重排、移除、提取页面和添加单行文字标记，下载结果保存为 PDF 副本。
 
 数据源切换由 `frontend/src/config.ts` 的 `USE_MOCK_BACKEND` 控制：
 
@@ -140,14 +140,14 @@ pytest
 1. 在部署主机的 `.env` 中设置数据库随机密码和模型密钥。数据库密码至少 20 位，建议使用 48 位随机十六进制字符。已有 PostgreSQL 数据卷需要先在数据库内轮换角色密码，单改 `.env` 不会改变数据库角色密码。
 2. 将域名解析到服务器，在 `.env` 填写 `SITE_DOMAIN` 并让公网能访问 80/443。执行 `docker compose -f docker-compose.yml -f docker-compose.production.yml --profile https up -d --build --wait`。Caddy 负责 HTTPS，Nginx 只从其固定内网地址接收真实访客地址。数据库和 FastAPI 不发布端口，前端的调试端口仅绑定回环地址。
 3. 使用自有 HTTPS 代理时省略 `--profile https`。代理转发到 `127.0.0.1:${FRONTEND_PORT}`（默认 5173），覆盖外来 `X-Forwarded-For` 并关闭 SSE 缓冲。将 `TRUSTED_PROXY_CIDR` 设置为 Nginx 实际看到的该代理地址，避免信任整个公网。
-4. 配好 SMTP 后设置至少 24 位随机 `REGISTRATION_INVITE_CODE`，留空时只允许现有账号登录。受邀用户须先绑定并验证邮箱才能上传、重新索引或使用 AI。每账号每天默认可发起 8 次上传或重索引，仍受全站预算限制。生产模式拒绝旧游客会话。
-5. 用两个网络检查真实 IP 限流、用两个账号核对文档权限，并完成邮件收件和恢复验收。
+4. 用户可直接注册，邮箱为选绑。每账号每天默认可发起 8 次上传或重索引，仍受全站预算限制。生产模式拒绝旧游客会话。
+5. 用两个网络检查真实 IP 限流、用两个账号核对文档权限。启用邮件服务时，完成邮件收件和密码重置验收。
 
 真实服务将文档文本交给配置的向量服务，并将检索片段、问题和近期会话交给配置的问答模型。生产模型密钥只通过服务端环境变量提供。
 
 ### 启用邮箱验证
 
-在 `.env` 设置邮件服务提供的 `SMTP_HOST`、`SMTP_PORT`、`SMTP_FROM`、`SMTP_USERNAME` 和 `SMTP_PASSWORD`。端口 465 使用隐式 TLS，其他端口使用 STARTTLS。用 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 分别生成独立的 `EMAIL_CODE_SECRET` 和邀请码。生产环境使用新签发的 SMTP 授权码。重新创建后端后，用自己的邮箱验证收件、绑定和密码重置。
+邮箱绑定和密码重置为可选功能。在 `.env` 设置邮件服务提供的 `SMTP_HOST`、`SMTP_PORT`、`SMTP_FROM`、`SMTP_USERNAME` 和 `SMTP_PASSWORD`。端口 465 使用隐式 TLS，其他端口使用 STARTTLS。用 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 生成独立的 `EMAIL_CODE_SECRET`。生产环境使用新签发的 SMTP 授权码。重新创建后端后，用自己的邮箱验证收件、绑定和密码重置。
 
 ### 备份与恢复
 

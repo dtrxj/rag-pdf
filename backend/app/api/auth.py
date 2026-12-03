@@ -1,5 +1,4 @@
 import hashlib
-import hmac
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -36,7 +35,6 @@ class PasswordChange(BaseModel):
 
 class Registration(Credentials):
     upgrade_guest: bool = False
-    invite_code: str = Field(default="", max_length=128)
 
 
 class UserResponse(BaseModel):
@@ -55,8 +53,8 @@ class AuthState(BaseModel):
     guest_allowed: bool
     password_minimum: int
     email_enabled: bool
-    registration_open: bool
-    invite_required: bool
+    registration_open: bool = True
+    invite_required: bool = False
 
 
 def user_response(account: Account) -> UserResponse:
@@ -107,18 +105,12 @@ async def me(request: Request, db: AsyncSession = Depends(get_db)) -> AuthState:
     return AuthState(user=user_response(account) if account else None,
                      guest_allowed=settings.allow_guest and not settings.production,
                      password_minimum=settings.password_minimum,
-                     email_enabled=settings.email_enabled,
-                     registration_open=settings.registration_open,
-                     invite_required=settings.production)
+                     email_enabled=settings.email_enabled)
 
 
 @router.post("/register", response_model=UserResponse, status_code=201)
 async def register(body: Registration, request: Request, response: Response,
                    db: AsyncSession = Depends(get_db)) -> UserResponse:
-    if not settings.registration_open:
-        raise AppError(403, "REGISTRATION_CLOSED", "暂未开放注册")
-    if settings.production and not hmac.compare_digest(body.invite_code.encode(), settings.registration_invite_code.encode()):
-        raise AppError(403, "INVALID_INVITE", "邀请码无效")
     password_hash = await hash_new_password(body.password)
     account = await signed_in_account(request, db)
     if account is not None:

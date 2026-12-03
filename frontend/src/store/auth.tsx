@@ -11,7 +11,6 @@ interface AuthState {
   password_minimum: number
   email_enabled: boolean
   registration_open: boolean
-  invite_required: boolean
 }
 
 interface AuthApi {
@@ -22,10 +21,9 @@ interface AuthApi {
   passwordMinimum: number
   emailEnabled: boolean
   registrationOpen: boolean
-  inviteRequired: boolean
   updateProfile: (profile: User) => void
   login: (username: string, password: string) => Promise<void>
-  register: (username: string, password: string, inviteCode: string) => Promise<void>
+  register: (username: string, password: string) => Promise<void>
   loginAsGuest: () => Promise<void>
   logout: () => Promise<void>
   changePassword: (oldPassword: string, newPassword: string) => Promise<void>
@@ -42,7 +40,7 @@ export function useAuth(): AuthApi {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({
     user: null, guest_allowed: USE_MOCK_BACKEND, password_minimum: 6, email_enabled: false,
-    registration_open: false, invite_required: false,
+    registration_open: false,
   })
   const [initialized, setInitialized] = useState(USE_MOCK_BACKEND)
 
@@ -75,13 +73,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       passwordMinimum: state.password_minimum,
       emailEnabled: state.email_enabled,
       registrationOpen: state.registration_open,
-      inviteRequired: state.invite_required,
       updateProfile: (profile) => setState((current) =>
         current.user?.id === profile.id ? { ...current, user: profile } : current),
       login: (username, password) => authorize('/login', username, password),
-      register: async (username, password, inviteCode) => {
+      register: async (username, password) => {
         updateUser(await authPost<User>('/register', {
-          username, password, invite_code: inviteCode, upgrade_guest: state.user?.isGuest ?? false,
+          username, password, upgrade_guest: state.user?.isGuest ?? false,
         }))
       },
       loginAsGuest: async () => {

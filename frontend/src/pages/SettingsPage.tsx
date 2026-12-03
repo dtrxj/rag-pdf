@@ -16,7 +16,7 @@ const ACCOUNT_SECTIONS = { profile: '个人资料', security: '登录与安全',
 type AccountSection = keyof typeof ACCOUNT_SECTIONS
 
 export function SettingsPage() {
-  const { user, isGuest, inviteRequired, passwordMinimum, changePassword } = useAuth()
+  const { user, isGuest, passwordMinimum, changePassword } = useAuth()
   const { docs, storageUsed, clearAll: clearDocs } = useDocuments()
   const { clearAll: clearChat } = useChat()
   const { toast } = useToast()
@@ -24,7 +24,7 @@ export function SettingsPage() {
   const [newPassword, setNewPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [busy, setBusy] = useState(false)
-  const [section, setSection] = useState<AccountSection>(inviteRequired && !user?.email ? 'email' : 'profile')
+  const [section, setSection] = useState<AccountSection>('profile')
   const limits = isGuest ? QUOTA.guest : QUOTA.user
 
   const onChangePassword = async (event: FormEvent) => {

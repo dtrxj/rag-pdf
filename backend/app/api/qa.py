@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.document_access import require_document
-from app.core.auth import protect_write, require_account, require_processing_account
+from app.core.auth import protect_write, require_account
 from app.core.budget import release_answer, reserve_answer
 from app.core.database import async_session_factory, get_db
 from app.core.exceptions import AppError
@@ -47,7 +47,6 @@ async def ask(
     前端用 fetch（ReadableStream）消费 POST 流式响应；完成后落库 qa_records。
     """
     doc = await require_document(session, document_id, account.id)
-    require_processing_account(account)
     if doc.status != DocumentStatus.READY:
         raise AppError(409, "NOT_READY", "文档尚未解析完成，请稍后再试")
 

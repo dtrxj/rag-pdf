@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.document_access import require_document
-from app.core.auth import protect_write, require_account, require_processing_account
+from app.core.auth import protect_write, require_account
 from app.core.budget import release_answer, reserve_answer
 from app.core.config import settings
 from app.core.database import get_db
@@ -100,7 +100,6 @@ async def generate_insight(
     db: AsyncSession = Depends(get_db), account: Account = Depends(require_account),
 ) -> InsightResponse:
     doc = await require_document(db, document_id, account.id)
-    require_processing_account(account)
     if doc.status != DocumentStatus.READY:
         raise AppError(409, "NOT_READY", "文档处理完成后才能使用 AI 工具")
 

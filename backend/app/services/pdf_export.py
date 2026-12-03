@@ -1,7 +1,9 @@
+import re
 from io import BytesIO
 from pathlib import Path
 from typing import Literal
-from zipfile import ZipFile
+from xml.sax.saxutils import escape
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import pymupdf as fitz
 from pydantic import BaseModel, Field, field_validator
@@ -31,11 +33,11 @@ class ExportPage(BaseModel):
 
 
 class ExportRequest(BaseModel):
-    format: Literal["pdf", "png", "jpg", "txt"]
+    format: Literal["pdf", "png", "jpg", "txt", "docx"]
     pages: list[ExportPage] = Field(min_length=1, max_length=settings.max_pdf_pages)
 
 
-def _pages_to_text(doc: fitz.Document, pages: list[ExportPage]) -> bytes:
+def _page_text_sections(doc: fitz.Document, pages: list[ExportPage]) -> list[str]:
     sections: list[str] = []
     length = 0
     for item in pages:
@@ -47,7 +49,32 @@ def _pages_to_text(doc: fitz.Document, pages: list[ExportPage]) -> bytes:
             sections.append(f"—— 原第 {item.number} 页 ——\n{text}")
     if not sections:
         raise PdfExportError("所选页面没有可提取文字。扫描页可导出为图片。")
-    return ("\n\n".join(sections) + "\n").encode("utf-8")
+    return sections
+
+
+def _text_to_docx(text: str) -> bytes:
+    text = re.sub(r"[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]", "", text)
+    paragraphs = "".join(
+        f'<w:p><w:r><w:t xml:space="preserve">{escape(line)}</w:t></w:r></w:p>'
+        for line in text.splitlines()
+    )
+    stream = BytesIO()
+    with ZipFile(stream, "w", compression=ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml",
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Override PartName="/word/document.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+            '</Types>')
+        archive.writestr("_rels/.rels",
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Target="word/document.xml" '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"/>'
+            '</Relationships>')
+        archive.writestr("word/document.xml",
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            f'<w:body>{paragraphs}</w:body></w:document>')
+    return stream.getvalue()
 
 
 def _render_page(page: fitz.Page, format: str) -> bytes:
@@ -119,8 +146,10 @@ def export_document(path: Path, request: ExportRequest) -> tuple[bytes, str]:
                 raise PdfExportError("所选页码重复或超出文档范围")
             if request.format == "pdf":
                 result = _edited_pdf(doc, request.pages), "pdf"
-            elif request.format == "txt":
-                result = _pages_to_text(doc, request.pages), "txt"
+            elif request.format in ("txt", "docx"):
+                text = "\n\n".join(_page_text_sections(doc, request.pages)) + "\n"
+                data = _text_to_docx(text) if request.format == "docx" else text.encode("utf-8")
+                result = data, request.format
             else:
                 result = _pages_to_images(doc, request)
     except (fitz.FileDataError, RuntimeError, OSError) as error:

@@ -38,7 +38,7 @@ export function documentPdfSource(id: string) {
   }
 }
 
-export type PdfExportFormat = 'pdf' | 'png' | 'jpg' | 'txt'
+export type PdfExportFormat = 'pdf' | 'png' | 'jpg' | 'txt' | 'docx'
 
 export interface PdfExportPage {
   number: number

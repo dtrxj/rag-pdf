@@ -39,7 +39,7 @@ export function AccountEmail() {
   return (
     <section className="card settings-section account-section">
       <h2 className="settings-section-title">邮箱绑定</h2>
-      <p className="settings-section-desc">{user?.email ? `已验证 ${user.email}` : '绑定邮箱后，可以用验证码重置密码。'}</p>
+      <p className="settings-section-desc">{user?.email ? `已验证 ${user.email}` : '邮箱可选绑定，绑定后可用验证码重置密码。'}</p>
       {emailEnabled ? (
         <form className="account-form" onSubmit={(event) => void submit(event)}>
           <label className="field">{user?.email ? '新邮箱' : '邮箱地址'}

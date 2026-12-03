@@ -3,8 +3,12 @@
 import asyncio
 import uuid
 from datetime import datetime, timezone
+from io import BytesIO
 from pathlib import Path
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
+import pymupdf as fitz
 from fastapi.testclient import TestClient
 
 from app.api import documents as documents_api
@@ -41,6 +45,9 @@ class _FakeSession:
     async def commit(self) -> None:
         self.commits += 1
 
+    async def rollback(self) -> None:
+        pass
+
 
 def _make_doc(status: str) -> Document:
     return Document(
@@ -55,6 +62,8 @@ def _make_doc(status: str) -> Document:
 
 
 def test_reindex_failed_document_queues_fresh_parse(monkeypatch, tmp_path):
+    monkeypatch.setattr(documents_api.settings, "production", True)
+
     async def run() -> None:
         doc = _make_doc(DocumentStatus.FAILED)
         session = _FakeSession(doc)
@@ -126,7 +135,7 @@ def test_document_endpoints_require_an_authenticated_owner(monkeypatch):
     headers = {"X-RAG-Request": "1"}
     assert client.post(f"{path}/ask", json={"question": "问题"}, headers=headers).status_code == 404
     assert client.post(f"{path}/insights", json={"kind": "overview"}, headers=headers).status_code == 404
-    assert client.post(f"{path}/export", json={"format": "pdf", "pages": [{"number": 1}]}, headers=headers).status_code == 404
+    assert client.post(f"{path}/export", json={"format": "docx", "pages": [{"number": 1}]}, headers=headers).status_code == 404
     assert client.post(f"{path}/reindex", headers=headers).status_code == 404
     assert client.delete(path, headers=headers).status_code == 404
 
@@ -161,7 +170,33 @@ def test_pdf_endpoint_reports_missing_original_and_serves_available_bytes(monkey
     assert pdf.content == pdf_content
 
 
+def test_word_export_downloads_editable_text_for_selected_pages(monkeypatch, tmp_path):
+    doc = _make_doc(DocumentStatus.READY)
+    monkeypatch.setitem(app.dependency_overrides, get_db, lambda: _FakeSession(doc))
+    monkeypatch.setitem(app.dependency_overrides, require_account, lambda: Account(id=doc.owner_id))
+    monkeypatch.setattr(documents_api.settings, "storage_dir", str(tmp_path))
+    with fitz.open() as pdf:
+        for number in range(1, 23):
+            page = pdf.new_page()
+            page.insert_text((35, 85), f"文本 <{number}> & 内容", fontname="china-s")
+        pdf.save(tmp_path / f"{doc.id}.pdf")
+
+    result = TestClient(app).post(f"/api/documents/{doc.id}/export", headers={"X-RAG-Request": "1"},
+        json={"format": "docx", "pages": [{"number": number} for number in range(22, 1, -1)]})
+    assert result.status_code == 200
+    assert result.headers["content-type"] == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    assert result.headers["content-disposition"].endswith(".docx")
+    with ZipFile(BytesIO(result.content)) as archive:
+        assert archive.testzip() is None
+        root = ElementTree.fromstring(archive.read("word/document.xml"))
+    lines = [element.text for element in root.findall(".//{*}t") if element.text]
+    assert lines[:2] == ["—— 原第 22 页 ——", "文本 <22> & 内容"]
+    assert lines[-2:] == ["—— 原第 2 页 ——", "文本 <2> & 内容"]
+    assert len(lines) == 42
+
+
 def test_reader_insights_use_scoped_page_material_and_shared_budget(monkeypatch):
+    monkeypatch.setattr(documents_api.settings, "production", True)
     doc = _make_doc(DocumentStatus.READY)
     monkeypatch.setitem(app.dependency_overrides, get_db, lambda: _FakeSession(doc))
     monkeypatch.setitem(app.dependency_overrides, require_account, lambda: Account(id=doc.owner_id))

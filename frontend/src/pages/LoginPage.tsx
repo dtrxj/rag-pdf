@@ -13,14 +13,13 @@ export function LoginPage({ registering }: { registering: boolean }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
-  const [inviteCode, setInviteCode] = useState('')
   const [busy, setBusy] = useState(false)
 
   const start = async (action: () => Promise<void>) => {
     setBusy(true)
     try {
       await action()
-      navigate(registering && auth.inviteRequired ? '/settings' : '/documents')
+      navigate('/documents')
     } catch (error) {
       toast(error instanceof Error ? error.message : '请求失败，请重试', 'error')
     } finally {
@@ -38,7 +37,7 @@ export function LoginPage({ registering }: { registering: boolean }) {
       toast(error, 'error')
       return
     }
-    void start(() => registering ? auth.register(username, password, inviteCode.trim()) : auth.login(username, password))
+    void start(() => registering ? auth.register(username, password) : auth.login(username, password))
   }
 
   return (
@@ -90,13 +89,6 @@ export function LoginPage({ registering }: { registering: boolean }) {
                   <label className="field-label" htmlFor="confirmation">确认密码</label>
                   <PasswordField id="confirmation" className="input" autoComplete="new-password" maxLength={128}
                     value={confirmation} onChange={(event) => setConfirmation(event.target.value)} required />
-                </div>
-              )}
-              {registering && auth.inviteRequired && (
-                <div className="field">
-                  <label className="field-label" htmlFor="invite-code">邀请码</label>
-                  <input id="invite-code" className="input" value={inviteCode} maxLength={128}
-                    onChange={(event) => setInviteCode(event.target.value)} required />
                 </div>
               )}
               <button className="btn btn-primary btn-block" type="submit" disabled={busy}>

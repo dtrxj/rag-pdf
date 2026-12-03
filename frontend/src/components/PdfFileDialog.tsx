@@ -72,7 +72,8 @@ export function PdfFileDialog({ pdf, mode, docId, filename, currentPage, onClose
   const first = Number(from)
   const last = Number(to)
   const validRange = Number.isInteger(first) && Number.isInteger(last) && first >= 1 && last >= first && last <= pdf.numPages
-  const tooManyImages = validRange && format !== 'txt' && last - first + 1 > IMAGE_PAGE_LIMIT
+  const imageFormat = format === 'png' || format === 'jpg'
+  const tooManyImages = validRange && imageFormat && last - first + 1 > IMAGE_PAGE_LIMIT
 
   const download = async (type: PdfExportFormat, selection: PdfExportPage[]) => {
     if (busy) return
@@ -183,6 +184,7 @@ export function PdfFileDialog({ pdf, mode, docId, filename, currentPage, onClose
                 <option value="png">PNG 图片</option>
                 <option value="jpg">JPG 图片</option>
                 <option value="txt">TXT 纯文本</option>
+                <option value="docx">Word 文档（.docx）</option>
               </select>
             </label>
             <div className="file-range">
@@ -201,7 +203,9 @@ export function PdfFileDialog({ pdf, mode, docId, filename, currentPage, onClose
                 onClick={() => { setFrom(String(startPage)); setTo(String(startPage)) }}>仅当前页</button>
             </div>
             <p className="file-tool-hint">
-              {format === 'txt' ? '提取 PDF 自带的文本。纯扫描页可导出为图片。' : '单页下载图片，多页下载 ZIP。图片单次最多导出 20 页。'}
+              {imageFormat ? '单页下载图片，多页下载 ZIP。图片单次最多导出 20 页。'
+                : format === 'docx' ? '将所选页的文字导出为可编辑文档。图片和版式会省略。'
+                : '提取 PDF 自带的文本。纯扫描页可导出为图片。'}
             </p>
             {!validRange && <p className="reader-tool-error" role="alert">请输入 1 到 {pdf.numPages} 内的有效页码范围。</p>}
             {tooManyImages && <p className="reader-tool-error" role="alert">请将导出范围缩小到 20 页以内。</p>}

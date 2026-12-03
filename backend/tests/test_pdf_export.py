@@ -72,8 +72,9 @@ def test_blank_text_and_large_image_range_are_rejected(tmp_path):
         for _ in range(21):
             document.new_page()
         document.save(path)
-    with pytest.raises(PdfExportError, match="没有可提取文字"):
-        export_document(path, ExportRequest(format="txt", pages=[ExportPage(number=1)]))
+    for format in ("txt", "docx"):
+        with pytest.raises(PdfExportError, match="没有可提取文字"):
+            export_document(path, ExportRequest(format=format, pages=[ExportPage(number=1)]))
     pages = [ExportPage(number=number) for number in range(1, 22)]
     with pytest.raises(PdfExportError, match="20 页"):
         export_document(path, ExportRequest(format="png", pages=pages))

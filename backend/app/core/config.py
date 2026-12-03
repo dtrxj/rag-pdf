@@ -49,7 +49,6 @@ class Settings(BaseSettings):
     daily_question_budget: int = Field(200, gt=0)
     daily_index_budget: int = Field(40, gt=0)
     daily_account_index_budget: int = Field(8, gt=0)
-    registration_invite_code: str = Field(default="", max_length=128, repr=False)
     smtp_host: str = ""
     smtp_port: int = Field(587, ge=1, le=65535)
     smtp_username: str = ""
@@ -123,15 +122,9 @@ class Settings(BaseSettings):
         return bool(self.smtp_host and self.smtp_from and len(self.email_code_secret) >= 32
                     and (not self.smtp_username or self.smtp_password))
 
-    @property
-    def registration_open(self) -> bool:
-        return not self.production or bool(self.registration_invite_code and self.email_enabled)
-
     @model_validator(mode="after")
     def validate_production(self):
         if self.production:
-            if self.registration_invite_code and len(self.registration_invite_code) < 24:
-                raise ValueError("生产注册邀请码至少需要 24 位")
             database_password = urlsplit(self.database_url).password or ""
             if len(database_password) < 20 or self.debug:
                 raise ValueError("生产模式须使用至少 20 位的数据库密码，并关闭调试")

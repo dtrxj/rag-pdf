@@ -11,30 +11,40 @@ from app.api.email_auth import CodeInput, code_digest, consume_code
 from app.api.profile import prepare_avatar
 from app.core.exceptions import AppError
 from app.core.config import settings
+from app.core.database import get_db
 from app.main import app
-from app.models import Account, EmailChallenge
+from app.models import Account, BrowserSession, EmailChallenge
 
 
-def test_production_registration_requires_configured_invitation_and_email(monkeypatch):
+def test_production_registration_without_invitation_or_email(monkeypatch):
     monkeypatch.setattr(settings, "production", True)
-    monkeypatch.setattr(settings, "smtp_host", "smtp.example.net")
-    monkeypatch.setattr(settings, "smtp_from", "sender@example.net")
-    monkeypatch.setattr(settings, "email_code_secret", "test-only-key" * 3)
-    monkeypatch.setattr(settings, "smtp_username", "sender@example.net")
-    monkeypatch.setattr(settings, "smtp_password", "")
-    monkeypatch.setattr(settings, "registration_invite_code", "test-invitation-" * 2)
-    client = TestClient(app)
+    monkeypatch.setattr(settings, "smtp_host", "")
+    records = []
+
+    class Session:
+        def add(self, record):
+            records.append(record)
+
+        async def flush(self):
+            records[0].id = uuid.uuid4()
+            records[0].created_at = datetime.now(timezone.utc)
+
+        async def commit(self):
+            pass
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, Session)
+    client = TestClient(app, base_url="https://testserver")
     credentials = {"username": "reader_test", "password": "long-test-password"}
     headers = {"X-RAG-Request": "1"}
-    assert client.get("/api/auth/me").json()["registration_open"] is False
+    state = client.get("/api/auth/me").json()
+    assert state["registration_open"] is True
+    assert state["invite_required"] is state["email_enabled"] is False
     result = client.post("/api/auth/register", json=credentials, headers=headers)
-    assert result.status_code == 403
-    assert result.json()["code"] == "REGISTRATION_CLOSED"
-    monkeypatch.setattr(settings, "smtp_password", "fake-smtp-password")
-    assert client.get("/api/auth/me").json()["registration_open"] is True
-    result = client.post("/api/auth/register", json=credentials, headers=headers)
-    assert result.status_code == 403
-    assert result.json()["code"] == "INVALID_INVITE"
+    assert result.status_code == 201
+    assert result.json()["username"] == credentials["username"]
+    assert result.json()["email"] is None
+    assert isinstance(records[1], BrowserSession) and records[1].account_id == records[0].id
+    assert "Secure" in result.headers["set-cookie"]
 
 
 def test_avatar_is_resized_and_metadata_is_removed():

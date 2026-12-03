@@ -48,8 +48,3 @@ def protect_write(request: Request) -> None:
         or request.headers.get("Sec-Fetch-Site") == "cross-site"
     ):
         raise AppError(403, "INVALID_ORIGIN", "请求来源不受信任")
-
-
-def require_processing_account(account: Account) -> None:
-    if settings.production and not account.email:
-        raise AppError(403, "EMAIL_VERIFICATION_REQUIRED", "请先在个人中心绑定并验证邮箱")

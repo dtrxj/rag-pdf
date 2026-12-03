@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.api.document_access import require_document
-from app.core.auth import protect_write, require_account, require_processing_account
+from app.core.auth import protect_write, require_account
 from app.core.budget import charge_index
 from app.core.config import settings
 from app.core.database import get_db
@@ -50,6 +50,7 @@ _export_slot = asyncio.Semaphore(1)
 _export_media_types = {
     "pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg",
     "txt": "text/plain", "zip": "application/zip",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 }
 
 
@@ -93,7 +94,6 @@ async def upload_document(
 
     解析与向量化在后台 worker 中异步推进，前端轮询状态。
     """
-    require_processing_account(account)
     size = file.size
     if size is None or size > settings.max_pdf_bytes:
         raise AppError(413, "PDF_TOO_LARGE", "PDF 超过允许的大小")
@@ -141,7 +141,6 @@ async def reindex_document(
     account: Account = Depends(require_account),
 ) -> DocumentUploadResponse:
     """重新解析失败文档：清理旧分片和任务，再提交新的 parse 任务。"""
-    require_processing_account(account)
     doc = await require_document(
         session, document_id, account.id, for_update=True
     )
